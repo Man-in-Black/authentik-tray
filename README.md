@@ -76,9 +76,9 @@ Selbst bauen (Python 3.10+, Xcode Command Line Tools): `./macos/build.sh`
 
 ## Einrichtung
 
-Es gibt zwei Wege, wie sich die App bei authentik ausweist:
+Es gibt zwei Wege, wie sich die App bei authentik ausweist (Standard für neue Server: API-Token):
 
-### Anmeldung im Browser (empfohlen)
+### Anmeldung im Browser
 
 API-Tokens, die normale Benutzer selbst anlegen, laufen nach der Server-Einstellung
 **System → Einstellungen → Default token duration** ab (Standard: 1 Tag) und lassen sich nicht verlängern.

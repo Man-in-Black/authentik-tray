@@ -50,7 +50,7 @@ OAUTH_HELP = (
     "die Client-ID steht beim Provider bzw. bekommst du von deinem authentik-Admin."
 )
 
-AUTH_MODES = [("oauth", "Im Browser anmelden (empfohlen)"), ("token", "API-Token")]
+AUTH_MODES = [("token", "API-Token"), ("oauth", "Im Browser anmelden (OAuth)")]
 
 
 class SettingsDialog(QDialog):
@@ -238,7 +238,7 @@ class SettingsDialog(QDialog):
         s.name = self.ed_name.text().strip()
         s.url = self.ed_url.text().strip()
         s.client_id = self.ed_client.text().strip()
-        s.auth = self.cb_auth.currentData() or "oauth"
+        s.auth = self.cb_auth.currentData() or "token"
         self.tokens[s.id] = self.ed_token.text().strip()
         if old != (s.base_url, s.client_id, s.auth):
             if self.logins.get(s.id) is not None:
@@ -352,7 +352,7 @@ class SettingsDialog(QDialog):
 
     def _add(self) -> None:
         n = len(self.servers) + 1
-        s = Server(name="authentik" if n == 1 else f"authentik {n}", url="", auth="oauth")
+        s = Server(name="authentik" if n == 1 else f"authentik {n}", url="", auth="token")
         self.servers.append(s)
         self.tokens[s.id] = ""
         self._reload_list(s.id)
