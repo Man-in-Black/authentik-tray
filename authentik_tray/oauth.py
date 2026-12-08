@@ -6,7 +6,7 @@ Stattdessen meldet sich die App einmal im Browser an und bekommt ein kurzlebiges
 Access-Token (Scope `goauthentik.io/api`) plus ein Refresh-Token (`offline_access`),
 mit dem sie sich selbst neue Access-Tokens holt.
 
-Voraussetzung in authentik: ein OAuth2/OpenID-Provider mit Client-Typ „Public“,
+Voraussetzung in authentik: ein OAuth2/OpenID-Provider mit Client-Typ „Public“ und Signaturschlüssel,
 Redirect-URI `http://127.0.0.1:<port>/callback` (Regex) und den Scope-Mappings
 für `goauthentik.io/api` und `offline_access`, verknüpft mit einer Anwendung.
 """
@@ -17,7 +17,9 @@ import base64
 import hashlib
 import html
 import json
+import re
 import secrets
+import sys
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable
@@ -99,7 +101,18 @@ def post_token(
         except ValueError:
             data = None
         if not isinstance(data, dict):
-            cb(None, f"Unerwartete Antwort vom Token-Endpunkt (HTTP {status}) – stimmt die Server-URL?", False)
+            print(f"[{APP_NAME}] Token-Endpunkt HTTP {status}: {body[:2000]!r}", file=sys.stderr)
+            is_html = body.lstrip()[:15].lower().startswith((b"<!doctype", b"<html"))
+            snippet = "" if is_html else _text_snippet(body)
+            if status >= 500:
+                msg = (
+                    f"Interner Fehler im authentik-Server beim Token-Abruf (HTTP {status}). "
+                    "Häufigster Grund: beim OAuth2-Provider ist kein Signaturschlüssel ausgewählt. "
+                    "Sonst zeigt authentik den Grund unter Ereignisse → Logs („System exception“)."
+                )
+            else:
+                msg = f"Unerwartete Antwort vom Token-Endpunkt (HTTP {status}) – stimmt die Server-URL?"
+            cb(None, msg + (f" Antwort: {snippet}" if snippet else ""), False)
             return
         if status >= 400 or data.get("error"):
             code = str(data.get("error") or f"HTTP {status}")
@@ -128,6 +141,15 @@ def post_token(
         )
 
     reply.finished.connect(done)
+
+
+def _text_snippet(body: bytes, limit: int = 160) -> str:
+    """Kurzer Klartext aus einer (evtl. HTML-)Fehlerseite."""
+    text = body.decode("utf-8", "replace")
+    text = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", text)
+    text = html.unescape(re.sub(r"(?s)<[^>]+>", " ", text))
+    text = " ".join(text.split())
+    return text[:limit] + ("…" if len(text) > limit else "")
 
 
 class BrowserLogin(QObject):

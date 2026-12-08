@@ -89,6 +89,9 @@ Mit der Browser-Anmeldung holt sich die App stattdessen per Refresh-Token selbst
 1. **Anwendungen → Provider → Erstellen → OAuth2/OpenID Provider**
    - Name z. B. `authentik Tray`, Autorisierungs-Flow: der Standard (explizite oder implizite Zustimmung)
    - **Client-Typ: Öffentlich (Public)**
+   - **Signaturschlüssel:** einen auswählen, z. B. `authentik Self-signed Certificate`.
+     Ohne Schlüssel signiert authentik mit dem Client-Secret, das ein Public-Client nicht hat –
+     der Token-Abruf scheitert dann mit HTTP 500.
    - **Redirect-URIs:** Modus **Regex**, URL `http://127\.0\.0\.1:\d+/callback`
    - **Erweiterte Protokolleinstellungen → Scopes:** zusätzlich zu den Standard-Scopes
      `authentik default OAuth Mapping: authentik API access` und

@@ -44,6 +44,7 @@ TOKEN_HELP = (
 OAUTH_HELP = (
     "Die App meldet sich einmal im Browser an und erneuert den Zugang danach selbst. "
     "Dafür braucht es in authentik einmalig einen OAuth2-Provider (Client-Typ <b>Public</b>, "
+    "mit <b>Signaturschlüssel</b>, "
     f"Redirect-URI als Regex <nobr><code>{REDIRECT_URI_REGEX}</code></nobr>, zusätzliche Scope-Mappings "
     "<b>authentik API access</b> und <b>offline_access</b>) samt Anwendung – "
     "die Client-ID steht beim Provider bzw. bekommst du von deinem authentik-Admin."
