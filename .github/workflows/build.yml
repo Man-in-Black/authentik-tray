@@ -18,7 +18,7 @@ jobs:
           VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' authentik_tray/__init__.py)
           NAME=authentik-tray-$VERSION
           mkdir -p dist/$NAME
-          cp -r authentik_tray install.sh run_authentik_tray.py README.md dist/$NAME/
+          cp -r authentik_tray install.sh run_authentik_tray.py README.md LICENSE dist/$NAME/
           find dist -name __pycache__ -prune -exec rm -rf {} +
           tar -C dist -czf dist/$NAME-linux.tar.gz $NAME
       - name: Lässt sich der Code importieren?

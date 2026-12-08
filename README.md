@@ -92,3 +92,7 @@ Die App ruft nur `GET /api/v3/core/applications/@accessible/` (bei authentik vor
 - Unter GNOME braucht es die Erweiterung „AppIndicator and KStatusNotifierItem Support“.
 - Windows/macOS: `QSystemTrayIcon` (liefert die Icon-Position), Einzelinstanz über `QLocalServer`
   (Named Pipe bzw. Unix-Socket) statt D-Bus. Gepackt mit PyInstaller.
+
+## Lizenz
+
+MIT – siehe [LICENSE](LICENSE).
