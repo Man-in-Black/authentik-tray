@@ -340,7 +340,7 @@ class Popup(QWidget):
         state = self.app.state(sid)
         self._update_status(sid)
         if state.apps is None:
-            if state.error and ("Token" in state.error or "Zugriff verweigert" in state.error):
+            if state.error and any(k in state.error for k in ("Token", "Zugriff verweigert", "anmelden")):
                 self._show_message(
                     f"⚠ {state.error}",
                     "Einstellungen öffnen",
@@ -360,7 +360,7 @@ class Popup(QWidget):
             return
 
         server = self.app.config.server(sid)
-        token = self.app.tokens.get(sid)
+        token = self.app.auth.cached_token(server) if server else ""
         for entry in state.apps:
             item = QListWidgetItem(entry.name)
             item.setData(ROLE_APP, entry)

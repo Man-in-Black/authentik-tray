@@ -20,6 +20,7 @@ Fertige Pakete gibt es unter **Releases**:
 - **authentik im Browser öffnen**: im Popup unten, im Rechtsklickmenü und per Mittelklick aufs Icon
 - **Rechtsklickmenü**: Apps anzeigen, authentik im Browser öffnen, Apps-Untermenü (pro Server),
   Aktualisieren, Einstellungen, Autostart, Beenden
+- **Anmeldung im Browser** (OAuth2): die App erneuert ihren Zugang selbst, kein ablaufendes API-Token mehr
 - Tokens liegen im Schlüsselbund (Linux: KWallet / Secret Service, Windows: Anmeldeinformationsverwaltung, macOS: Schlüsselbund)
 - `authentik-tray --toggle` blendet das Popup ein und aus, z. B. über ein Tastenkürzel in den Systemeinstellungen
 
@@ -75,12 +76,44 @@ Selbst bauen (Python 3.10+, Xcode Command Line Tools): `./macos/build.sh`
 
 ## Einrichtung
 
-1. In authentik: oben rechts **Einstellungen → Tokens und App-Passwörter → New Token** (kein App-Passwort).
-   Damit das Token nicht schnell abläuft, „Ablaufend“ abwählen oder ein spätes Ablaufdatum setzen.
-2. In authentik Tray: **Einstellungen → +**, Name, URL (z. B. `https://auth.example.com`) und Token eintragen,
-   **Verbindung testen**, **Speichern**.
+Es gibt zwei Wege, wie sich die App bei authentik ausweist:
 
-Die App ruft nur `GET /api/v3/core/applications/@accessible/` (bei authentik vor 2026.x: `/applications/`) und `GET /api/v3/core/users/me/` auf.
+### Anmeldung im Browser (empfohlen)
+
+API-Tokens, die normale Benutzer selbst anlegen, laufen nach der Server-Einstellung
+**System → Einstellungen → Default token duration** ab (Standard: 1 Tag) und lassen sich nicht verlängern.
+Mit der Browser-Anmeldung holt sich die App stattdessen per Refresh-Token selbst neue Zugangstokens.
+
+**Einmalig in authentik (Admin):**
+
+1. **Anwendungen → Provider → Erstellen → OAuth2/OpenID Provider**
+   - Name z. B. `authentik Tray`, Autorisierungs-Flow: der Standard (explizite oder implizite Zustimmung)
+   - **Client-Typ: Öffentlich (Public)**
+   - **Redirect-URIs:** Modus **Regex**, URL `http://127\.0\.0\.1:\d+/callback`
+   - **Erweiterte Protokolleinstellungen → Scopes:** zusätzlich zu den Standard-Scopes
+     `authentik default OAuth Mapping: authentik API access` und
+     `authentik default OAuth Mapping: OpenID 'offline_access'` auswählen
+   - **Refresh-Token-Gültigkeit:** bestimmt, wie lange die App ungenutzt bleiben darf, bevor man sich neu anmelden muss
+     (Standard `days=30`). Die Refresh-Token-Schwelle (*Refresh token threshold*) auf `seconds=0` lassen –
+     dann bekommt die App bei jeder Erneuerung ein neues Refresh-Token und die Frist beginnt neu.
+2. **Anwendungen → Anwendungen → Erstellen**, den Provider auswählen, *Launch-URL* leer lassen
+   (dann taucht die Anwendung nicht in der App-Liste auf). Wer die App nutzen darf, regeln wie üblich die Richtlinien-Bindungen.
+3. Die **Client-ID** des Providers an die Benutzer weitergeben.
+
+**In authentik Tray:** **Einstellungen → +**, Name, URL (z. B. `https://auth.example.com`) und Client-ID eintragen,
+**Im Browser anmelden**, im Browser bestätigen, **Speichern**.
+
+### API-Token
+
+In authentik oben rechts **Einstellungen → Tokens und App-Passwörter → New Token** (kein App-Passwort), dann in
+authentik Tray *Anmeldung: API-Token* wählen und das Token eintragen. Das Token läuft für normale Benutzer nach der
+Standarddauer des Servers ab – außer ein Admin setzt beim Benutzer (nicht bei der Gruppe) das Attribut
+`goauthentik.io/user/token-expires: false`.
+
+---
+
+Die App ruft nur `GET /api/v3/core/applications/@accessible/` (bei authentik vor 2026.x: `/applications/`) und `GET /api/v3/core/users/me/` auf,
+bei der Browser-Anmeldung zusätzlich `/application/o/authorize/` und `/application/o/token/`.
 
 ## Technik
 

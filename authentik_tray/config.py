@@ -34,6 +34,8 @@ class Server:
     name: str
     url: str
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    auth: str = "token"  # "token" (API-Token) oder "oauth" (Browser-Anmeldung)
+    client_id: str = ""  # OAuth2-Client-ID (nur bei auth == "oauth")
 
     @property
     def base_url(self) -> str:
@@ -66,7 +68,8 @@ class Config:
         except (OSError, ValueError) as exc:
             print(f"[{APP_ID}] Konfiguration unlesbar: {exc}", file=sys.stderr)
             return cls()
-        servers = [Server(**s) for s in data.get("servers", []) if s.get("url")]
+        known = set(Server.__dataclass_fields__)
+        servers = [Server(**{k: v for k, v in s.items() if k in known}) for s in data.get("servers", []) if s.get("url")]
         return cls(servers=servers, last_server_id=data.get("last_server_id"))
 
     def save(self) -> None:

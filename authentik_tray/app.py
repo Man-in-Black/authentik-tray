@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import QApplication, QMenu
 
 from .api import AppEntry, AuthentikApi
 from .config import APP_ID, IS_MAC, IS_WINDOWS, Config, Server, TokenStore, autostart_enabled, set_autostart
+from .oauth import NOT_LOGGED_IN, AuthManager, OAuthTokens
 from .icons import app_icon, letter_avatar, prepare_tray_icon_files, themed_icon, tray_template_icon
 from .popup import Popup
 from .settings import SettingsDialog
@@ -41,6 +42,7 @@ class TrayApp(QObject):
         self.config = Config.load()
         self.tokens = TokenStore()
         self.api = AuthentikApi(self)
+        self.auth = AuthManager(self.tokens, self.api.nam, self)
         self._states: dict[str, ServerState] = {}
         self._settings: SettingsDialog | None = None
         self._menu: QMenu | None = None
@@ -99,9 +101,9 @@ class TrayApp(QObject):
         st = self.state(server.id)
         if st.loading or (not force and time.time() - st.fetched_at < STALE_AFTER):
             return
-        token = self.tokens.get(server.id)
-        if not token:
-            st.apps, st.error = None, "Für diesen Server ist noch kein API-Token hinterlegt."
+        if not self.auth.has_credentials(server):
+            st.apps, st.user = None, None
+            st.error = NOT_LOGGED_IN if server.auth == "oauth" else "Für diesen Server ist noch kein API-Token hinterlegt."
             self.popup.state_changed(server.id)
             return
         st.loading = True
@@ -117,6 +119,8 @@ class TrayApp(QObject):
             st.error = err
             if apps is not None:
                 st.apps = apps
+            elif server.auth == "oauth":
+                self.auth.invalidate(server.id)  # z. B. HTTP 401 → nächstes Mal neues Access-Token
             self.popup.state_changed(server.id)
 
         def user_done(user, err):
@@ -124,8 +128,21 @@ class TrayApp(QObject):
                 st.user = user
                 self.popup.state_changed(server.id)
 
-        self.api.fetch_apps(server.base_url, token, apps_done)
-        self.api.fetch_user(server.base_url, token, user_done)
+        def got_token(token, err):
+            if st.generation != gen:
+                return
+            if not token:
+                st.loading = False
+                st.fetched_at = time.time()
+                st.error = err
+                if not self.auth.has_credentials(server):
+                    st.apps, st.user = None, None  # Anmeldung verloren
+                self.popup.state_changed(server.id)
+                return
+            self.api.fetch_apps(server.base_url, token, apps_done)
+            self.api.fetch_user(server.base_url, token, user_done)
+
+        self.auth.get_token(server, got_token)
 
     def _on_server_selected(self, sid: str) -> None:
         self.config.last_server_id = sid
@@ -173,20 +190,39 @@ class TrayApp(QObject):
             self._settings.deleteLater()
         self._settings = None
 
-    def apply_settings(self, servers: list[Server], tokens: dict[str, str]) -> None:
+    def apply_settings(
+        self,
+        servers: list[Server],
+        tokens: dict[str, str],
+        logins: dict[str, OAuthTokens | None] | None = None,
+    ) -> None:
+        """Übernimmt die Einstellungen. `logins`: neue OAuth-Anmeldungen (None = abgemeldet)."""
+        logins = logins or {}
         old = {s.id: s for s in self.config.servers}
         new_ids = {s.id for s in servers}
         for sid in old:
             if sid not in new_ids:
                 self.tokens.delete(sid)
+                self.auth.forget(sid)
                 self._states.pop(sid, None)
         changed: list[str] = []
         for s in servers:
             prev = old.get(s.id)
-            token = tokens.get(s.id, "")
-            if prev is None or prev.base_url != s.base_url or self.tokens.get(s.id) != token:
+            token = tokens.get(s.id, "") if s.auth == "token" else ""
+            oauth_changed = prev is None or (prev.auth, prev.client_id) != (s.auth, s.client_id)
+            if prev is None or prev.base_url != s.base_url or oauth_changed or self.tokens.get(s.id) != token:
                 changed.append(s.id)
             self.tokens.set(s.id, token)
+            if s.id in logins:
+                if s.id not in changed:
+                    changed.append(s.id)
+                login = logins[s.id]
+                if login is None or s.auth != "oauth":
+                    self.auth.forget(s.id)
+                else:
+                    self.auth.set_tokens(s.id, login)
+            elif s.auth != "oauth" or (prev is not None and (prev.base_url != s.base_url or oauth_changed)):
+                self.auth.forget(s.id)  # alte Anmeldung passt nicht mehr
         self.config.servers = servers
         if self.config.last_server_id not in new_ids:
             self.config.last_server_id = servers[0].id if servers else None
