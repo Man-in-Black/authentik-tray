@@ -1,0 +1,92 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Paket schnüren
+        run: |
+          VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' authentik_tray/__init__.py)
+          NAME=authentik-tray-$VERSION
+          mkdir -p dist/$NAME
+          cp -r authentik_tray install.sh run_authentik_tray.py README.md dist/$NAME/
+          find dist -name __pycache__ -prune -exec rm -rf {} +
+          tar -C dist -czf dist/$NAME-linux.tar.gz $NAME
+      - name: Lässt sich der Code importieren?
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq python3-pyqt6 python3-keyring >/dev/null
+          QT_QPA_PLATFORM=offscreen python3 -c "import authentik_tray.app, authentik_tray.tray; print('ok')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Inno Setup installieren
+        run: choco install innosetup --no-progress -y
+      - name: Bauen
+        shell: pwsh
+        run: ./windows/build.ps1
+      - name: Startet die .exe?
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\authentik-tray\authentik-tray.exe -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) { throw "authentik-tray.exe ist sofort beendet (Exit-Code $($p.ExitCode))" }
+          Stop-Process -Id $p.Id -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/*.zip
+            dist/*-setup-*.exe
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bauen
+        run: ./macos/build.sh
+      - name: Startet die App?
+        run: |
+          "dist/authentik Tray.app/Contents/MacOS/authentik Tray" &
+          PID=$!
+          sleep 10
+          kill -0 $PID || { echo "App ist sofort beendet"; exit 1; }
+          kill $PID
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.dmg
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
