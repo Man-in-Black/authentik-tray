@@ -11,7 +11,7 @@ Fertige Pakete gibt es unter **Releases**:
 |---|---|
 | Linux | `authentik-tray-<version>-linux.tar.gz` – entpacken, `./install.sh` |
 | Windows | `authentik-tray-setup-<version>.exe` (Installer) oder `…-windows.zip` (portabel) |
-| macOS (Apple Silicon) | `authentik-tray-<version>-macos-arm64.dmg` |
+| macOS | `authentik-tray-<version>-macos-arm64.dmg` (Apple Silicon) oder `…-macos-x86_64.dmg` (Intel) |
 
 ## Funktionen
 

@@ -57,7 +57,15 @@ jobs:
             dist/*-setup-*.exe
 
   macos:
-    runs-on: macos-latest
+    # arm64 = Apple Silicon, intel = ältere Macs (läuft per Rosetta auch auf Apple Silicon).
+    # Die arm64-Runner sind bei GitHub oft ausgelastet – deshalb blockiert ein
+    # fehlender Mac-Build das Release nicht.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -74,11 +82,11 @@ jobs:
           kill $PID
       - uses: actions/upload-artifact@v4
         with:
-          name: macos
+          name: macos-${{ matrix.runner }}
           path: dist/*.dmg
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: always() && startsWith(github.ref, 'refs/tags/') && needs.linux.result == 'success' && needs.windows.result == 'success'
     needs: [linux, windows, macos]
     runs-on: ubuntu-latest
     steps:
